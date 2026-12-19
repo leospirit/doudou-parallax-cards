@@ -1,0 +1,14 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Local raw working assets (runtime uses public/assets)
+raw-assets/
+
+# OS & editor files
+.DS_Store
+*.log
+.env
+.env.local

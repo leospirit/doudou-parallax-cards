@@ -1,0 +1,63 @@
+import type { ParallaxCardConfig } from '../types/card';
+
+/**
+ * 豆豆全息视差卡牌合集（按 R / SR / SSR / UR 四种稀有度区分视觉风格）
+ */
+export const PARALLAX_CARDS: ParallaxCardConfig[] = [
+  {
+    id: 'doudou-boy-r',
+    name: '豆豆 · 自然姿态',
+    subtitle: 'NO.001 · 男版',
+    rarity: 'R',
+    rarityTitle: '典藏银翠',
+    rarityIndex: 0,
+    foregroundUrl: '/assets/doudou-boy-fg.png',
+    midgroundUrl: '/assets/mid-r.png',
+    backgroundUrl: '/assets/bg-r.jpg',
+    zonesUrl: '/assets/doudou-boy-zones.png',
+    backUrl: '/assets/card-back.jpg',
+    accentColor: '#5ea856',
+  },
+  {
+    id: 'doudou-girl-sr',
+    name: '豆豆 · 元气挥手',
+    subtitle: 'NO.002 · 女版',
+    rarity: 'SR',
+    rarityTitle: '霞光粉金',
+    rarityIndex: 1,
+    foregroundUrl: '/assets/doudou-girl-fg.png',
+    midgroundUrl: '/assets/mid-sr.png',
+    backgroundUrl: '/assets/bg-sr.jpg',
+    zonesUrl: '/assets/doudou-girl-zones.png',
+    backUrl: '/assets/card-back.jpg',
+    accentColor: '#f06c86',
+  },
+  {
+    id: 'doudou-boy-ssr',
+    name: '豆豆 · 极光异画',
+    subtitle: 'NO.003 · 男版异画',
+    rarity: 'SSR',
+    rarityTitle: '炫彩全息',
+    rarityIndex: 2,
+    foregroundUrl: '/assets/doudou-boy-fg.png',
+    midgroundUrl: '/assets/mid-ssr.png',
+    backgroundUrl: '/assets/bg-ssr.jpg',
+    zonesUrl: '/assets/doudou-boy-zones.png',
+    backUrl: '/assets/card-back.jpg',
+    accentColor: '#48b8f0',
+  },
+  {
+    id: 'doudou-girl-ur',
+    name: '豆豆 · 秘境黑金',
+    subtitle: 'NO.004 · 女版限定',
+    rarity: 'UR',
+    rarityTitle: '黑金秘境',
+    rarityIndex: 3,
+    foregroundUrl: '/assets/doudou-girl-fg.png',
+    midgroundUrl: '/assets/mid-ur.png',
+    backgroundUrl: '/assets/bg-ur.jpg',
+    zonesUrl: '/assets/doudou-girl-zones.png',
+    backUrl: '/assets/card-back.jpg',
+    accentColor: '#d9a43b',
+  },
+];
