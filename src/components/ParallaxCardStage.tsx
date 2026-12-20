@@ -1,12 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import type { ParallaxCardConfig } from '../types/card';
-import { createParallaxCardMesh, type ParallaxCardHandle } from '../utils/create-card-mesh';
+import type { CardRarity, ParallaxCardConfig } from '../types/card';
+import {
+  createParallaxCardMesh,
+  disposeRendererTextures,
+  type ParallaxCardHandle,
+} from '../utils/create-card-mesh';
 
 interface ParallaxCardStageProps {
-  /** 要展示的卡牌列表（支持任意数量，同屏共享单个 WebGL 画布） */
+  /** 全量卡牌列表 */
   cards: ParallaxCardConfig[];
 }
+
+type FilterKey = 'ALL' | CardRarity;
 
 interface CardSlotRuntime {
   targetTiltX: number;
@@ -22,16 +28,35 @@ interface CardSlotRuntime {
   downY: number;
 }
 
+const FILTER_OPTIONS: Array<{ key: FilterKey; label: string }> = [
+  { key: 'ALL', label: '全部' },
+  { key: 'UR', label: 'UR 黑金' },
+  { key: 'SSR', label: 'SSR 炫彩' },
+  { key: 'SR', label: 'SR 粉金' },
+  { key: 'R', label: 'R 银翠' },
+];
+
 /**
- * 多卡全息视差展示舞台
- * 使用单个 WebGLRenderer + Scissor 视口裁剪，为每张卡提供独立正视透视相机与 3D 浮雕渲染
+ * 多卡全息视差展示舞台（支持 14 张职业图鉴同屏滚动渲染与稀有度筛选）
+ * 仅对当前处于可视窗口内的卡片执行 WebGL 渲染，兼顾极致画质与 60fps 流畅度
  */
 export function ParallaxCardStage({ cards }: ParallaxCardStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const viewportRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const viewportMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  const [rarityFilter, setRarityFilter] = useState<FilterKey>('ALL');
   const [flippedMap, setFlippedMap] = useState<Record<string, boolean>>({});
 
-  // 每张卡的实时动画状态，避免每帧触发 React 重渲染
+  const visibleCards = useMemo(() => {
+    if (rarityFilter === 'ALL') return cards;
+    return cards.filter((c) => c.rarity === rarityFilter);
+  }, [cards, rarityFilter]);
+
+  const visibleIdSetRef = useRef<Set<string>>(new Set(visibleCards.map((c) => c.id)));
+  useEffect(() => {
+    visibleIdSetRef.current = new Set(visibleCards.map((c) => c.id));
+  }, [visibleCards]);
+
   const runtimeRef = useRef<Record<string, CardSlotRuntime>>({});
 
   const getRuntime = (id: string): CardSlotRuntime => {
@@ -73,7 +98,6 @@ export function ParallaxCardStage({ cards }: ParallaxCardStageProps) {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setScissorTest(true);
 
-    // 为每张卡创建独立微场景与正视透视相机，保证每张卡的 3D 浮雕与视差视角都精准居中
     const items: Array<{
       card: ParallaxCardConfig;
       scene: THREE.Scene;
@@ -102,21 +126,22 @@ export function ParallaxCardStage({ cards }: ParallaxCardStageProps) {
       rafId = window.requestAnimationFrame(animate);
       const elapsed = clock.getElapsedTime();
       const canvasHeight = window.innerHeight;
+      const activeIds = visibleIdSetRef.current;
 
-      // 清空全画布
       renderer.setScissorTest(false);
       renderer.clear();
       renderer.setScissorTest(true);
 
       items.forEach((item, index) => {
-        const el = viewportRefs.current[index];
+        if (!activeIds.has(item.card.id)) return;
+        const el = viewportMapRef.current.get(item.card.id);
         if (!el) return;
 
         const rect = el.getBoundingClientRect();
-        // 跳过滚出可视区域的卡片
+        // 视口裁剪：仅渲染可见区域内的卡片
         if (
-          rect.bottom < 0 ||
-          rect.top > canvasHeight ||
+          rect.bottom < -40 ||
+          rect.top > canvasHeight + 40 ||
           rect.width <= 0 ||
           rect.height <= 0
         ) {
@@ -124,10 +149,9 @@ export function ParallaxCardStage({ cards }: ParallaxCardStageProps) {
         }
 
         const state = getRuntime(item.card.id);
-        // 每张卡错开相位微晃，整排浏览时流光自然律动
-        const phase = index * 1.15;
-        const idleX = Math.sin(elapsed * 0.85 + phase) * 0.14 * (1 - state.hoverCurrent);
-        const idleY = Math.cos(elapsed * 0.65 + phase) * 0.10 * (1 - state.hoverCurrent);
+        const phase = index * 0.85;
+        const idleX = Math.sin(elapsed * 0.85 + phase) * 0.13 * (1 - state.hoverCurrent);
+        const idleY = Math.cos(elapsed * 0.65 + phase) * 0.09 * (1 - state.hoverCurrent);
 
         state.currentTiltX += (state.targetTiltX + idleX - state.currentTiltX) * 0.12;
         state.currentTiltY += (state.targetTiltY + idleY - state.currentTiltY) * 0.12;
@@ -164,7 +188,6 @@ export function ParallaxCardStage({ cards }: ParallaxCardStageProps) {
           opacity: 1,
         });
 
-        // 将 DOM 盒坐标转换为 WebGL 底部原点坐标系
         const left = Math.floor(rect.left);
         const bottom = Math.floor(canvasHeight - rect.bottom);
         const width = Math.ceil(rect.width);
@@ -185,6 +208,7 @@ export function ParallaxCardStage({ cards }: ParallaxCardStageProps) {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', handleResize);
       items.forEach((item) => item.handle.dispose());
+      disposeRendererTextures(renderer);
       renderer.dispose();
     };
   }, [cards]);
@@ -203,22 +227,43 @@ export function ParallaxCardStage({ cards }: ParallaxCardStageProps) {
   };
 
   return (
-    <div className="stage-container">
-      <div className="stage-hint">
-        <span className="stage-hint-dot" aria-hidden="true" />
-        <span>4 种稀有度风格（R / SR / SSR / UR）· 左右移动感受 3D 人物立体浮雕 · 点击翻转卡背</span>
+    <div className="stage-container stage-grid-mode">
+      <div className="top-filter-bar" role="tablist" aria-label="按稀有度筛选卡牌">
+        {FILTER_OPTIONS.map((opt) => {
+          const count =
+            opt.key === 'ALL'
+              ? cards.length
+              : cards.filter((c) => c.rarity === opt.key).length;
+          return (
+            <button
+              key={opt.key}
+              type="button"
+              role="tab"
+              aria-selected={rarityFilter === opt.key}
+              className={`filter-chip ${rarityFilter === opt.key ? 'active' : ''}`}
+              onClick={() => setRarityFilter(opt.key)}
+            >
+              <span>{opt.label}</span>
+              <span className="filter-chip-count">{count}</span>
+            </button>
+          );
+        })}
       </div>
 
       <canvas ref={canvasRef} className="webgl-canvas" />
 
-      <section className="cards-grid" aria-label="豆豆全息视差卡牌列表">
-        {cards.map((card, index) => {
+      <section className="cards-grid" aria-label="豆豆职业全息视差卡牌图鉴">
+        {visibleCards.map((card) => {
           const isFlipped = Boolean(flippedMap[card.id]);
           return (
             <div key={card.id} className="card-slot-wrapper">
               <div
                 ref={(el) => {
-                  viewportRefs.current[index] = el;
+                  if (el) {
+                    viewportMapRef.current.set(card.id, el);
+                  } else {
+                    viewportMapRef.current.delete(card.id);
+                  }
                 }}
                 className="card-viewport-box"
               >

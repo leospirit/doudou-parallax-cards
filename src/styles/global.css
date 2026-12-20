@@ -46,9 +46,67 @@ body,
   width: 100%;
   min-height: 100vh;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 72px 28px 104px;
+  padding: 84px 28px 112px;
+}
+
+.stage-container.stage-grid-mode {
+  justify-content: flex-start;
+}
+
+/* 顶部稀有度筛选胶囊栏 */
+.top-filter-bar {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--edge);
+  box-shadow: var(--pill-shadow);
+  backdrop-filter: blur(12px);
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+}
+
+.filter-chip {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.filter-chip:hover {
+  background: rgba(11, 27, 33, 0.06);
+  color: var(--ink);
+}
+
+.filter-chip.active {
+  background: var(--ink);
+  color: #ffffff;
+}
+
+.filter-chip-count {
+  font-size: 10px;
+  opacity: 0.72;
 }
 
 .webgl-canvas {

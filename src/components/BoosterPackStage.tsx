@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import type { PackStageState, ParallaxCardConfig } from '../types/card';
-import { createParallaxCardMesh, type ParallaxCardHandle } from '../utils/create-card-mesh';
+import {
+  createParallaxCardMesh,
+  disposeRendererTextures,
+  type ParallaxCardHandle,
+} from '../utils/create-card-mesh';
 import {
   PACK_BURST_FRAGMENT_SHADER,
   PACK_BURST_VERTEX_SHADER,
@@ -35,8 +39,9 @@ export function BoosterPackStage({
 
   const [packState, setPackState] = useState<PackStageState>('sealed');
   const [isFlipped, setIsFlipped] = useState(false);
-  // 拆包默认先展示女版 SR，后续每次 Reset 轮换到 SSR -> UR -> R
-  const [drawIndex, setDrawIndex] = useState(1 % cards.length);
+  // 首包默认展示 UR 黑金艺术家，后续每次 Reset 从 14 张职业卡池中随机不重复轮抽
+  const [drawIndex, setDrawIndex] = useState(0);
+  const drawnPoolRef = useRef<Set<number>>(new Set([0]));
 
   const activeCard = cards[drawIndex] ?? cards[0];
 
@@ -99,7 +104,20 @@ export function BoosterPackStage({
       s.flipTarget = 0;
       s.flipCurrent = 0;
       setIsFlipped(false);
-      setDrawIndex((prev) => (prev + 1) % cards.length);
+      // 从未抽过的索引中随机挑选，全部抽完后自动重置卡池
+      if (drawnPoolRef.current.size >= cards.length) {
+        drawnPoolRef.current.clear();
+      }
+      const candidates: number[] = [];
+      for (let i = 0; i < cards.length; i++) {
+        if (!drawnPoolRef.current.has(i)) candidates.push(i);
+      }
+      const nextIdx =
+        candidates.length > 0
+          ? candidates[Math.floor(Math.random() * candidates.length)]
+          : (drawIndex + 1) % cards.length;
+      drawnPoolRef.current.add(nextIdx);
+      setDrawIndex(nextIdx);
       syncStage('sealed');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -348,6 +366,7 @@ export function BoosterPackStage({
       backTex.dispose();
       cardHandle.dispose();
       cardHandleRef.current = null;
+      disposeRendererTextures(renderer);
       renderer.dispose();
     };
     // 仅在组件挂载时初始化 WebGL 场景，卡牌切换通过 cardHandle.setCardConfig 无缝更新

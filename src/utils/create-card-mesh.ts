@@ -28,22 +28,59 @@ export interface ParallaxCardHandle {
   }) => void;
   /** 动态切换展示的卡牌配置 */
   setCardConfig: (config: ParallaxCardConfig) => void;
-  /** 释放 GPU 资源 */
+  /** 释放单卡独享的几何体与材质资源 */
   dispose: () => void;
 }
 
-function configureTexture(tex: THREE.Texture, renderer: THREE.WebGLRenderer): THREE.Texture {
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+/**
+ * 按 WebGLRenderer 维度共享纹理池，避免 14 张卡重复请求与显存冗余
+ */
+const rendererTexturePools = new WeakMap<THREE.WebGLRenderer, Map<string, THREE.Texture>>();
+const sharedLoader = new THREE.TextureLoader();
+
+function getSharedTexture(
+  renderer: THREE.WebGLRenderer,
+  url: string,
+  isLinear = false
+): THREE.Texture {
+  let pool = rendererTexturePools.get(renderer);
+  if (!pool) {
+    pool = new Map<string, THREE.Texture>();
+    rendererTexturePools.set(renderer, pool);
+  }
+
+  const key = `${url}|${isLinear ? 'lin' : 'srgb'}`;
+  const cached = pool.get(key);
+  if (cached) return cached;
+
+  const tex = sharedLoader.load(url);
+  if (isLinear) {
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+  } else {
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  }
   tex.needsUpdate = true;
+  pool.set(key, tex);
   return tex;
 }
 
 /**
+ * 销毁渲染器关联的共享纹理池（在组件卸载 renderer.dispose() 前调用）
+ */
+export function disposeRendererTextures(renderer: THREE.WebGLRenderer): void {
+  const pool = rendererTexturePools.get(renderer);
+  if (!pool) return;
+  pool.forEach((tex) => tex.dispose());
+  pool.clear();
+  rendererTexturePools.delete(renderer);
+}
+
+/**
  * 创建五层 3D 景深盒（Diorama）结构的 Three.js 卡牌对象
- * 背景、中景、人物、画框在物理 Z 轴明显分层，鼠标左右移动时呈现极强的立体空间错位感
  */
 export function createParallaxCardMesh(
   initialConfig: ParallaxCardConfig,
@@ -51,22 +88,7 @@ export function createParallaxCardMesh(
   cardWidth = 2.25
 ): ParallaxCardHandle {
   const cardHeight = cardWidth * 1.29;
-  const loader = new THREE.TextureLoader();
-
-  const texCache = new Map<string, THREE.Texture>();
-  const loadTex = (url: string, isLinear = false) => {
-    const cached = texCache.get(url);
-    if (cached) return cached;
-    const tex = loader.load(url);
-    if (isLinear) {
-      tex.minFilter = THREE.LinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-    } else {
-      configureTexture(tex, renderer);
-    }
-    texCache.set(url, tex);
-    return tex;
-  };
+  const loadTex = (url: string, isLinear = false) => getSharedTexture(renderer, url, isLinear);
 
   const cardGroup = new THREE.Group();
   const planeGeo = new THREE.PlaneGeometry(cardWidth, cardHeight, 1, 1);
@@ -157,7 +179,6 @@ export function createParallaxCardMesh(
     side: THREE.FrontSide,
   });
 
-  // 物理 Z 轴五层景深盒：背景最深 -> 中景 -> 人物明显向前悬浮 -> 画框与玻璃扫光压在最前
   const bgMesh = new THREE.Mesh(planeGeo, bgMat);
   bgMesh.position.z = 0.008;
   bgMesh.renderOrder = 1;
@@ -262,8 +283,6 @@ export function createParallaxCardMesh(
     frameMat.dispose();
     backMat.dispose();
     shadowMat.dispose();
-    texCache.forEach((tex) => tex.dispose());
-    texCache.clear();
   };
 
   return {
